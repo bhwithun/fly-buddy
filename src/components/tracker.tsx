@@ -114,6 +114,7 @@ export function Tracker({
   const [error, setError] = useState<string | null>(null);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [savedAddress, setSavedAddress] = useCookie(ADDRESS_COOKIE, initialAddress);
@@ -147,8 +148,11 @@ export function Tracker({
       const quiet = mode === "poll";
       if (!quiet) searchedIdent.current = clean;
       const generation = ++lookupGen.current;
-      if (!quiet) {
+      if (quiet) {
+        setRefreshing(true);
+      } else {
         setLoading(true);
+        setRefreshing(false);
         setError(null);
         setRefreshNote(null);
       }
@@ -201,7 +205,9 @@ export function Tracker({
           setError(message);
         }
       } finally {
-        if (!quiet && lookupGen.current === generation) setLoading(false);
+        if (lookupGen.current !== generation) return;
+        if (quiet) setRefreshing(false);
+        else setLoading(false);
       }
     },
     [router],
@@ -317,6 +323,12 @@ export function Tracker({
     router.replace("/", { scroll: false });
   }
 
+  function onRefresh() {
+    if (!flight || refreshing) return;
+    setDriveNonce((value) => value + 1);
+    void loadFlight(searchedIdent.current || flight.ident, "poll", flight.legId);
+  }
+
   function onAddress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = addressField.trim();
@@ -398,7 +410,7 @@ export function Tracker({
       {flight ? (
         <div className="flex flex-col gap-4" aria-live="polite">
           {purpose === "pickup" ? (
-            <DetailTabs label="Pickup" tabs={PICKUP_TABS} tab={detailTab} onTab={setDetailTab}>
+            <DetailTabs label="Pickup" tabs={tabsFor(flight, "pickup")} tab={detailTab} onTab={setDetailTab}>
               {detailTab === "flight" ? <FlightInfo flight={flight} /> : null}
               {detailTab === "departure" ? <DepartureTime flight={flight} now={now} /> : null}
               {detailTab === "arrival" ? <ArrivalPanel flight={flight} now={now} /> : null}
@@ -421,7 +433,7 @@ export function Tracker({
           ) : (
             <DetailTabs
               label="Dropoff"
-              tabs={DROPOFF_TABS}
+              tabs={tabsFor(flight, "dropoff")}
               tab={detailTab === "arrival" || detailTab === "route" ? "flight" : detailTab}
               onTab={setDetailTab}
             >
@@ -445,19 +457,29 @@ export function Tracker({
               ) : null}
             </DetailTabs>
           )}
-          <div className="flex items-center justify-between gap-3 px-1 text-xs text-muted">
-            <p className="min-w-0 truncate">
-              {updatedAt ? `Updated ${formatAgo(updatedAt, now)}` : "Updated"}
-              {refreshNote ? ` · ${refreshNote}` : ""}
-            </p>
-            <a
-              href={flight.flightAwareUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="shrink-0 font-medium text-amber-2"
+          <div className="flex flex-col gap-2 px-1 text-xs text-muted">
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 truncate">
+                {updatedAt ? `Updated ${formatAgo(updatedAt, now)}` : "Updated"}
+                {refreshNote ? ` · ${refreshNote}` : ""}
+              </p>
+              <a
+                href={flight.flightAwareUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 font-medium text-amber-2"
+              >
+                {flight.source === "flightstats" ? "FlightStats" : "FlightAware"}
+              </a>
+            </div>
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="h-11 rounded-2xl border border-line bg-card text-sm font-semibold text-cream disabled:opacity-60"
             >
-              {flight.source === "flightstats" ? "FlightStats" : "FlightAware"}
-            </a>
+              {refreshing ? "Refreshing…" : "Refresh"}
+            </button>
           </div>
         </div>
       ) : (
@@ -577,6 +599,19 @@ function ModeButton({
   );
 }
 
+function tabsFor(flight: FlightSnapshot, purpose: TripMode) {
+  const source = purpose === "dropoff" ? DROPOFF_TABS : PICKUP_TABS;
+  return source.map((item) => ({ ...item, label: tabLabel(item.id, flight) }));
+}
+
+function tabLabel(id: DetailTab, flight: FlightSnapshot) {
+  if (id === "departure") return hasDeparted(flight) ? "Departed" : "Flight departure";
+  if (id === "arrival") return hasArrived(flight) ? "Arrived" : "Flight arrival";
+  if (id === "flight") return "Flight";
+  if (id === "leave") return "Leave by";
+  return "Route";
+}
+
 function timingBadge(flight: FlightSnapshot): { label: string; tone: "late" | "early" | "quiet" } {
   if (flight.status === "cancelled") return { label: "CANCELLED", tone: "late" };
   if (flight.status === "diverted") return { label: "DIVERTED", tone: "late" };
@@ -646,16 +681,14 @@ function DropoffDeparture({ flight, now }: { flight: FlightSnapshot; now: number
     flight.status !== "cancelled" &&
     flight.status !== "diverted" &&
     !hasDeparted(flight);
-  const gone = hasDeparted(flight);
   return (
     <div className="flex flex-col gap-3">
       <DepartureTime flight={flight} now={now} />
       <section className="rounded-[1.75rem] border border-line bg-card px-4 py-5">
-        {gone ? <p className="text-sm text-muted">Already departed</p> : null}
-        {!gone && waitingToLeave && departAt != null ? (
+        {waitingToLeave && departAt != null ? (
           <DepartureWait flight={flight} departAt={departAt} now={now} prominent />
         ) : null}
-        <dl className={`grid grid-cols-2 gap-3 ${gone || waitingToLeave ? "mt-5" : ""}`}>
+        <dl className={`grid grid-cols-2 gap-3 ${waitingToLeave ? "mt-5" : ""}`}>
           <Info label="Depart terminal" value={flight.origin.terminal} detail={flight.origin.terminalName} />
           <Info label="Depart gate" value={flight.origin.gate} />
         </dl>
@@ -697,20 +730,29 @@ function DepartureTime({ flight, now }: { flight: FlightSnapshot; now: number })
   const actual = flight.departure.actual;
   const estimated = flight.departure.estimated;
   const scheduled = flight.departure.scheduled;
+  const departed = hasDeparted(flight);
   const when = actual ?? estimated ?? scheduled;
-  const label = actual ? "Actual flight departure" : estimated ? "Estimated flight departure" : "Scheduled flight departure";
+  const label = estimated ? "Estimated flight departure" : "Scheduled flight departure";
   const viewerZone = when ? timeZoneName(when) : "";
   const airportZone = flight.origin.timeZone;
   const airportClock = when ? formatClock(when, airportZone) : null;
   const viewerClock = when ? formatClock(when) : null;
   return (
     <section className="rounded-[1.75rem] border border-line bg-card px-4 py-5">
-      <p className="text-sm text-muted">{label}</p>
+      <p className="text-sm text-muted">{departed ? "Departed" : label}</p>
       <p className="mt-1 text-sm text-cream/80">
         {flight.origin.code}
         {flight.origin.location ? ` · ${flight.origin.location}` : ""}
       </p>
-      {when && viewerClock ? (
+      {departed ? (
+        <ActualVersusScheduled
+          actual={actual}
+          estimated={estimated}
+          scheduled={scheduled}
+          zone={airportZone}
+          now={now}
+        />
+      ) : when && viewerClock ? (
         <>
           <p className={`${fraunces.className} mt-4 text-5xl leading-none tracking-tight text-cream`}>{viewerClock}</p>
           <p className="mt-2 text-sm text-muted">
@@ -724,7 +766,7 @@ function DepartureTime({ flight, now }: { flight: FlightSnapshot; now: number })
               {airportClock} {timeZoneName(when, airportZone)} at the airport
             </p>
           ) : null}
-          {scheduled && actual == null && estimated && Math.abs(estimated - scheduled) >= 5 * 60 ? (
+          {scheduled && estimated && Math.abs(estimated - scheduled) >= 5 * 60 ? (
             <p className="mt-3 text-sm text-muted">Scheduled {formatClock(scheduled)} {timeZoneName(scheduled)}</p>
           ) : null}
         </>
@@ -732,6 +774,69 @@ function DepartureTime({ flight, now }: { flight: FlightSnapshot; now: number })
         <p className="mt-4 text-sm text-muted">Flight departure time isn&apos;t posted yet.</p>
       )}
     </section>
+  );
+}
+
+function ActualVersusScheduled({
+  actual,
+  estimated,
+  scheduled,
+  zone,
+  now,
+}: {
+  actual: number | null;
+  estimated: number | null;
+  scheduled: number | null;
+  zone: string | null;
+  now: number;
+}) {
+  const deltaMin = scheduled != null && actual != null ? Math.round((actual - scheduled) / 60) : null;
+  const delta =
+    deltaMin == null
+      ? null
+      : Math.abs(deltaMin) < 1
+        ? { text: "On time", tone: "text-muted" }
+        : deltaMin > 0
+          ? { text: `${deltaMin} min late`, tone: "text-late" }
+          : { text: `${Math.abs(deltaMin)} min early`, tone: "text-early" };
+  const actualViewer = actual != null ? formatClock(actual) : null;
+  const actualAirport = actual != null ? formatClock(actual, zone) : null;
+  return (
+    <div className="mt-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl bg-card-2 px-3 py-3">
+          <p className="text-xs font-medium text-muted">Scheduled</p>
+          <p className={`${fraunces.className} mt-2 text-3xl leading-none tracking-tight text-cream`}>
+            {scheduled != null ? formatClock(scheduled, zone) : "—"}
+          </p>
+          {scheduled != null ? (
+            <p className="mt-2 text-xs text-muted">
+              {formatDay(scheduled, zone)}
+              {timeZoneName(scheduled, zone) ? ` · ${timeZoneName(scheduled, zone)}` : ""}
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-muted">Not posted</p>
+          )}
+        </div>
+        <div className="rounded-2xl bg-card-2 px-3 py-3">
+          <p className="text-xs font-medium text-muted">Actual</p>
+          <p className={`${fraunces.className} mt-2 text-3xl leading-none tracking-tight text-cream`}>
+            {actualAirport ?? "—"}
+          </p>
+          {actual != null ? (
+            <p className="mt-2 text-xs text-muted">
+              {formatUntil(actual, now)}
+              {actualViewer && actualViewer !== actualAirport ? ` · ${actualViewer} your time` : ""}
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-muted">
+              {estimated != null ? `Estimated ${formatClock(estimated, zone)}` : "Not posted yet"}
+            </p>
+          )}
+        </div>
+      </div>
+      {delta ? <p className={`mt-3 text-sm font-medium ${delta.tone}`}>{delta.text}</p> : null}
+    </div>
   );
 }
 
@@ -758,41 +863,56 @@ function Chip({
 
 function ArrivalBlock({ flight, now }: { flight: FlightSnapshot; now: number }) {
   const zone = flight.destination.timeZone;
+  const arrived = hasArrived(flight);
   const when = arrivalInstant(flight.arrival);
   const airportClock = when ? formatClock(when, zone) : null;
   const localClock = when ? formatClock(when) : null;
   const zoneLabel = when ? timeZoneName(when, zone) : "";
-  const headline = flight.status === "arrived" ? "Arrived" : flight.arrival.actual ? "Arrived" : "Arrives";
   const speed = flight.position?.groundspeedKt;
   const altitude = flight.position?.altitudeFt;
   return (
     <>
       <div>
-        <p className="text-sm text-muted">{headline}{flight.arrivalIsGate ? "" : " (runway)"}</p>
-        <p className={`${fraunces.className} mt-1 text-5xl leading-none tracking-tight text-cream`}>
-          {airportClock ?? "—"}
+        <p className="text-sm text-muted">
+          {arrived ? "Arrived" : "Arrives"}
+          {flight.arrivalIsGate ? "" : " (runway)"}
         </p>
-        {when ? (
-          <p className="mt-2 text-sm text-muted">
-            {formatDay(when, zone)}
-            {zoneLabel ? ` · ${zoneLabel}` : ""}
-            {` · ${formatUntil(when, now)}`}
-            {localClock && localClock !== airportClock ? ` · ${localClock} your time` : ""}
-          </p>
+        {arrived ? (
+          <ActualVersusScheduled
+            actual={flight.arrival.actual}
+            estimated={flight.arrival.estimated}
+            scheduled={flight.arrival.scheduled}
+            zone={zone}
+            now={now}
+          />
         ) : (
-          <p className="mt-2 text-sm text-muted">Arrival time isn&apos;t posted yet.</p>
+          <>
+            <p className={`${fraunces.className} mt-1 text-5xl leading-none tracking-tight text-cream`}>
+              {airportClock ?? "—"}
+            </p>
+            {when ? (
+              <p className="mt-2 text-sm text-muted">
+                {formatDay(when, zone)}
+                {zoneLabel ? ` · ${zoneLabel}` : ""}
+                {` · ${formatUntil(when, now)}`}
+                {localClock && localClock !== airportClock ? ` · ${localClock} your time` : ""}
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-muted">Arrival time isn&apos;t posted yet.</p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {flight.delayed && flight.delayMinutes != null ? (
+                <Chip tone="late">{Math.abs(flight.delayMinutes)} min late</Chip>
+              ) : null}
+              {flight.early && flight.delayMinutes != null ? (
+                <Chip tone="early">{Math.abs(flight.delayMinutes)} min early</Chip>
+              ) : null}
+              {flight.arrival.scheduled && flight.delayMinutes != null && Math.abs(flight.delayMinutes) >= 5 ? (
+                <Chip tone="quiet">Scheduled {formatClock(flight.arrival.scheduled, zone)}</Chip>
+              ) : null}
+            </div>
+          </>
         )}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {flight.delayed && flight.delayMinutes != null ? (
-            <Chip tone="late">{Math.abs(flight.delayMinutes)} min late</Chip>
-          ) : null}
-          {flight.early && flight.delayMinutes != null ? (
-            <Chip tone="early">{Math.abs(flight.delayMinutes)} min early</Chip>
-          ) : null}
-          {flight.arrival.scheduled && flight.delayMinutes != null && Math.abs(flight.delayMinutes) >= 5 ? (
-            <Chip tone="quiet">Scheduled {formatClock(flight.arrival.scheduled, zone)}</Chip>
-          ) : null}
-        </div>
         {(speed != null || altitude != null) && (
           <p className="mt-3 text-sm text-sky">
             {[altitude != null ? formatFeet(altitude) : null, speed != null ? `${Math.round(speed)} kt` : null]
@@ -817,6 +937,10 @@ function hasDeparted(flight: FlightSnapshot) {
     flight.status === "arrived" ||
     flight.departure.actual != null
   );
+}
+
+function hasArrived(flight: FlightSnapshot) {
+  return flight.status === "arrived" || flight.arrival.actual != null;
 }
 
 function DepartureWait({
