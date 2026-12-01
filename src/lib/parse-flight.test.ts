@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { FlightNotFoundError, parseTrackpoll } from "./parse-flight";
+import { FlightNotFoundError, interpretTrackpoll, parseTrackpoll } from "./parse-flight";
+
+const twoLegs = JSON.parse(
+  readFileSync(new URL("./fixtures/fa-two-legs.json", import.meta.url), "utf8"),
+) as unknown;
+const aroundNoon = new Date("2026-12-01T16:00:00.000Z");
 
 const fetchedAt = "2026-10-01T22:00:00.000Z";
 
@@ -110,4 +116,45 @@ test("rejects an unknown flight page", () => {
     () => parseTrackpoll({ flights: { bad: { ident: null } } }),
     FlightNotFoundError,
   );
+});
+
+test("a single flight still returns a snapshot directly", () => {
+  const result = interpretTrackpoll(sample(), { now: new Date(fetchedAt), fetchedAt });
+  assert.equal(result.type, "flight");
+  if (result.type !== "flight") return;
+  assert.equal(result.flight.origin.code, "BNA");
+  assert.equal(result.flight.destination.code, "DTW");
+  assert.equal(result.flight.source, "flightaware");
+});
+
+test("two same-day legs are choices and do not auto-pick", () => {
+  const result = interpretTrackpoll(twoLegs, { now: aroundNoon });
+  assert.equal(result.type, "choices");
+  if (result.type !== "choices") return;
+  assert.equal(result.choices.length, 2);
+  assert.deepEqual(
+    result.choices.map((choice) => `${choice.originCode}-${choice.destinationCode}`),
+    ["DTW-TPA", "TPA-DTW"],
+  );
+  assert.equal(result.choices[0]?.status, "enroute");
+  assert.equal(result.choices[1]?.status, "scheduled");
+  assert.equal(result.choices[0]?.originCity, "Detroit, MI");
+  assert.equal(result.choices[1]?.destinationCity, "Detroit, MI");
+});
+
+test("choosing one leg returns that direction", () => {
+  const listed = interpretTrackpoll(twoLegs, { now: aroundNoon });
+  assert.equal(listed.type, "choices");
+  if (listed.type !== "choices") return;
+  const back = listed.choices.find((choice) => choice.originCode === "TPA");
+  assert.ok(back);
+  const chosen = interpretTrackpoll(twoLegs, { now: aroundNoon, legId: back.id });
+  assert.equal(chosen.type, "flight");
+  if (chosen.type !== "flight") return;
+  assert.equal(chosen.flight.origin.code, "TPA");
+  assert.equal(chosen.flight.destination.code, "DTW");
+  assert.equal(chosen.flight.origin.gate, "E69");
+  assert.equal(chosen.flight.destination.gate, "A34");
+  assert.equal(chosen.flight.legId, back.id);
+  assert.equal(chosen.flight.aircraft, "Boeing 757-200");
 });

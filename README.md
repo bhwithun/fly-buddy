@@ -4,7 +4,9 @@ A phone-friendly arrival tracker. Enter a flight number such as `WN4546` and fly
 
 Add a starting address and fly-buddy estimates a typical drive to the arrival airport, then tells you when to leave so you reach the curb a few minutes after arrival.
 
-Arrival details come from the public FlightAware flight page. Drive times use OpenStreetMap geocoding and the public OSRM router. The drive estimate is a typical route, not live traffic.
+Arrival details come from the public FlightAware flight page. When FlightAware doesn't return a usable flight, fly-buddy falls back to the public FlightStats tracker and links to that page instead. Drive times use OpenStreetMap geocoding and the public OSRM router. The drive estimate is a typical route, not live traffic.
+
+The same flight number can operate more than once in a day, including opposite directions. fly-buddy asks which leg to track instead of guessing, and the page URL keeps that choice across a reload.
 
 ## Develop
 

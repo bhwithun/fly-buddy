@@ -1,0 +1,120 @@
+{
+  "flights": {
+    "DAL2852-today-out:0": {
+      "ident": "DAL2852",
+      "iataIdent": "DL2852",
+      "friendlyIdent": "Delta Air Lines 2852",
+      "flightId": "DAL2852-today-out:0",
+      "flightStatus": "airborne",
+      "cancelled": false,
+      "historical": false,
+      "airline": { "shortName": "Delta" },
+      "aircraft": { "friendlyType": "Boeing 757" },
+      "origin": {
+        "iata": "DTW",
+        "friendlyName": "Detroit Metro Wayne Co",
+        "friendlyLocation": "Detroit, MI",
+        "TZ": ":America/New_York",
+        "coord": [-83.3534, 42.2124],
+        "gate": "A18",
+        "terminal": "M"
+      },
+      "destination": {
+        "iata": "TPA",
+        "friendlyName": "Tampa Intl",
+        "friendlyLocation": "Tampa, FL",
+        "TZ": ":America/New_York",
+        "coord": [-82.5332, 27.9755],
+        "gate": "E66",
+        "terminal": null
+      },
+      "gateDepartureTimes": { "scheduled": 1796126400, "estimated": 1796126400, "actual": 1796126400 },
+      "gateArrivalTimes": { "scheduled": 1796136600, "estimated": 1796136600, "actual": null },
+      "takeoffTimes": { "scheduled": 1796127000, "estimated": 1796127000, "actual": 1796127000 },
+      "landingTimes": { "scheduled": 1796136000, "estimated": 1796136000, "actual": null },
+      "coord": [-84.1, 32.4],
+      "altitude": 31000,
+      "groundspeed": 450,
+      "heading": 180,
+      "links": { "permanent": "/live/flight/DAL2852/history/20261201/1210Z/KDTW/KTPA" },
+      "activityLog": {
+        "flights": [
+          {
+            "flightId": "DAL2852-today-out:0",
+            "displayIdent": "DAL2852",
+            "flightStatus": "airborne",
+            "cancelled": false,
+            "origin": {
+              "iata": "DTW",
+              "friendlyName": "Detroit Metro Wayne Co",
+              "friendlyLocation": "Detroit, MI",
+              "TZ": ":America/New_York"
+            },
+            "destination": {
+              "iata": "TPA",
+              "friendlyName": "Tampa Intl",
+              "friendlyLocation": "Tampa, FL",
+              "TZ": ":America/New_York"
+            },
+            "gateDepartureTimes": { "scheduled": 1796126400, "estimated": 1796126400, "actual": 1796126400 },
+            "gateArrivalTimes": { "scheduled": 1796136600, "estimated": 1796136600, "actual": null },
+            "takeoffTimes": { "scheduled": 1796127000, "actual": 1796127000 },
+            "landingTimes": { "scheduled": 1796136000, "actual": null },
+            "permaLink": "/live/flight/DAL2852/history/20261201/1210Z/KDTW/KTPA"
+          },
+          {
+            "flightId": "DAL2852-today-back",
+            "displayIdent": "DAL2852",
+            "flightStatus": "",
+            "cancelled": false,
+            "aircraftTypeFriendly": "Boeing 757-200",
+            "origin": {
+              "iata": "TPA",
+              "friendlyName": "Tampa Intl",
+              "friendlyLocation": "Tampa, FL",
+              "TZ": ":America/New_York",
+              "gate": "E69",
+              "terminal": null
+            },
+            "destination": {
+              "iata": "DTW",
+              "friendlyName": "Detroit Metro Wayne Co",
+              "friendlyLocation": "Detroit, MI",
+              "TZ": ":America/New_York",
+              "gate": "A34",
+              "terminal": "M"
+            },
+            "gateDepartureTimes": { "scheduled": 1796140500, "estimated": 1796140500, "actual": null },
+            "gateArrivalTimes": { "scheduled": 1796150340, "estimated": 1796150340, "actual": null },
+            "takeoffTimes": { "scheduled": 1796141100, "actual": null },
+            "landingTimes": { "scheduled": 1796149800, "actual": null },
+            "permaLink": "/live/flight/DAL2852/history/20261201/1605Z/KTPA/KDTW"
+          },
+          {
+            "flightId": "DAL2852-yesterday",
+            "displayIdent": "DAL2852",
+            "flightStatus": "arrived",
+            "cancelled": false,
+            "origin": {
+              "iata": "TPA",
+              "friendlyName": "Tampa Intl",
+              "friendlyLocation": "Tampa, FL",
+              "TZ": ":America/New_York"
+            },
+            "destination": {
+              "iata": "DTW",
+              "friendlyName": "Detroit Metro Wayne Co",
+              "friendlyLocation": "Detroit, MI",
+              "TZ": ":America/New_York"
+            },
+            "gateDepartureTimes": { "scheduled": 1796053740, "estimated": 1796053740, "actual": 1796054460 },
+            "gateArrivalTimes": { "scheduled": 1796063400, "estimated": 1796063400, "actual": 1796064000 },
+            "takeoffTimes": { "scheduled": 1796054340, "actual": 1796055000 },
+            "landingTimes": { "scheduled": 1796062800, "actual": 1796063400 },
+            "permaLink": "/live/flight/DAL2852/history/20261130/1559Z/KTPA/KDTW"
+          }
+        ]
+      }
+    }
+  }
+}

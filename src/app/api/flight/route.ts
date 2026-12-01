@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { cleanIdent, lookupFlight } from "@/lib/flightaware";
-import { FlightNotFoundError } from "@/lib/parse-flight";
+import { cleanIdent, cleanLeg, lookupFlight } from "@/lib/flightaware";
+import { FlightLegMissingError, FlightNotFoundError } from "@/lib/parse-flight";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -13,13 +13,19 @@ export async function GET(request: Request) {
   }
 
   try {
-    const flight = await lookupFlight(ident, searchParams.get("fresh") === "1");
+    const result = await lookupFlight(ident, searchParams.get("fresh") === "1", cleanLeg(searchParams.get("leg")));
+    if (result.type === "choices") {
+      return NextResponse.json(
+        { ident: result.ident, choices: result.choices },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
     return NextResponse.json(
-      { flight },
+      { flight: result.flight },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    if (error instanceof FlightNotFoundError) {
+    if (error instanceof FlightNotFoundError || error instanceof FlightLegMissingError) {
       return NextResponse.json({ error: error.message }, { status: 404 });
     }
     const message = error instanceof Error ? error.message : "Couldn't look up that flight.";

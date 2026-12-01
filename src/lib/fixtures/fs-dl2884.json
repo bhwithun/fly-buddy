@@ -1,0 +1,63 @@
+{
+  "flightId": 1422722299,
+  "flightNote": {
+    "canceled": false,
+    "landed": true,
+    "phase": "Landed"
+  },
+  "isLanded": true,
+  "isScheduled": false,
+  "schedule": {
+    "scheduledDeparture": "2026-12-01T06:00:00.000",
+    "scheduledDepartureUTC": "2026-12-01T11:00:00.000Z",
+    "estimatedActualDepartureRunway": false,
+    "estimatedActualDepartureTitle": "Actual",
+    "estimatedActualDepartureUTC": "2026-12-01T10:52:00.000Z",
+    "scheduledArrival": "2026-12-01T08:45:00.000",
+    "scheduledArrivalUTC": "2026-12-01T13:45:00.000Z",
+    "estimatedActualArrivalRunway": false,
+    "estimatedActualArrivalTitle": "Actual",
+    "estimatedActualArrivalUTC": "2026-12-01T13:10:00.000Z"
+  },
+  "status": {
+    "statusCode": "L",
+    "status": "Arrived",
+    "statusDescription": "On time",
+    "diverted": false
+  },
+  "resultHeader": {
+    "carrier": { "name": "Delta Air Lines", "fs": "DL" },
+    "flightNumber": "2884",
+    "status": "Arrived"
+  },
+  "ticketHeader": {
+    "carrier": { "name": "Delta Air Lines", "fs": "DL" },
+    "flightNumber": "2884"
+  },
+  "departureAirport": {
+    "fs": "TPA",
+    "iata": "TPA",
+    "name": "Tampa International Airport",
+    "city": "Tampa",
+    "state": "FL",
+    "timeZoneRegionName": "America/New_York",
+    "gate": "E69",
+    "terminal": null
+  },
+  "arrivalAirport": {
+    "fs": "DTW",
+    "iata": "DTW",
+    "name": "Detroit Metropolitan Wayne County Airport",
+    "city": "Detroit",
+    "state": "MI",
+    "timeZoneRegionName": "America/New_York",
+    "gate": "A34",
+    "terminal": "M"
+  },
+  "additionalFlightInfo": {
+    "equipment": { "iata": "32B", "name": "Airbus A321 (sharklets)", "title": "Actual" }
+  },
+  "positional": {
+    "flexTrack": { "callsign": "DAL2884", "positions": [] }
+  }
+}

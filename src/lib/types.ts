@@ -31,8 +31,12 @@ export type FlightStatus =
   | "diverted"
   | "unknown";
 
+export type FlightSource = "flightaware" | "flightstats";
+
 export type FlightSnapshot = {
   ident: string;
+  /** Stable id for this departure, passed back on refresh. */
+  legId: string;
   callsign: string;
   friendlyName: string;
   airline: string | null;
@@ -45,7 +49,7 @@ export type FlightSnapshot = {
   origin: AirportStop;
   destination: AirportStop;
   departure: TimeSet;
-  /** Gate arrival when FlightAware has it, otherwise wheels-on time. */
+  /** Gate arrival when the source has it, otherwise wheels-on time. */
   arrival: TimeSet;
   arrivalIsGate: boolean;
   landing: TimeSet;
@@ -58,9 +62,28 @@ export type FlightSnapshot = {
   } | null;
   track: LatLon[];
   route: LatLon[];
+  /** Page the snapshot was read from. FlightAware or FlightStats. */
   flightAwareUrl: string;
+  source: FlightSource;
   fetchedAt: string;
 };
+
+export type FlightChoice = {
+  id: string;
+  ident: string;
+  originCode: string;
+  originCity: string;
+  destinationCode: string;
+  destinationCity: string;
+  departure: number | null;
+  departureZone: string | null;
+  status: FlightStatus;
+  statusLabel: string;
+};
+
+export type FlightLookupResult =
+  | { type: "flight"; flight: FlightSnapshot }
+  | { type: "choices"; ident: string; choices: FlightChoice[] };
 
 export type DriveEstimate = {
   label: string;

@@ -8,7 +8,7 @@ import { formatAgo, formatClock, formatDay, formatFeet, formatMiles, formatSpan,
 import { fraunces } from "@/lib/fonts";
 import { EARLY_BUFFERS, MEET_BUFFERS, arrivalInstant, formatLead, normalizeBuffer, normalizeEarly, planDropoff, planLeave, type EarlyBuffer, type MeetBuffer } from "@/lib/leave";
 import { ADDRESS_COOKIE, BUFFER_COOKIE, EARLY_COOKIE, FLIGHT_COOKIE, MODE_COOKIE, readCookie, writeCookie } from "@/lib/prefs";
-import type { DriveEstimate, FlightSnapshot } from "@/lib/types";
+import type { DriveEstimate, FlightChoice, FlightSnapshot } from "@/lib/types";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const LEGACY_ADDRESS_KEY = "fly-buddy.address";
@@ -103,11 +103,14 @@ export function Tracker({
   const router = useRouter();
   const searchParams = useSearchParams();
   const rememberedFlight = cleanIdent(searchParams.get("flight") || initialFlight);
+  const rememberedLeg = searchParams.get("leg") || "";
   const startingMode = tripMode(searchParams.get("mode") || initialMode);
   const [query, setQuery] = useState(rememberedFlight);
   const [purpose, setPurpose] = useState<TripMode>(startingMode);
   const purposeRef = useRef<TripMode>(startingMode);
   const [flight, setFlight] = useState<FlightSnapshot | null>(null);
+  const [choices, setChoices] = useState<FlightChoice[] | null>(null);
+  const [choiceIdent, setChoiceIdent] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -127,45 +130,74 @@ export function Tracker({
   const [driveNonce, setDriveNonce] = useState(0);
   const [detailTab, setDetailTab] = useState<DetailTab>("flight");
   const initialIdent = useRef(rememberedFlight);
+  const initialLeg = useRef(rememberedLeg);
+  const searchedIdent = useRef(rememberedFlight);
   const lookupGen = useRef(0);
 
   const buffer = normalizeBuffer(Number(bufferValue));
   const early = normalizeEarly(Number(earlyValue));
 
   const loadFlight = useCallback(
-    async (ident: string, mode: "search" | "poll" = "search") => {
+    async (ident: string, mode: "search" | "poll" = "search", leg: string | null = null) => {
       const clean = cleanIdent(ident);
       if (clean.length < 2) {
         setError("Enter a flight number, like WN4546.");
         return;
       }
       const quiet = mode === "poll";
+      if (!quiet) searchedIdent.current = clean;
       const generation = ++lookupGen.current;
       if (!quiet) {
         setLoading(true);
         setError(null);
+        setRefreshNote(null);
       }
       try {
-        const response = await fetch(`/api/flight?ident=${clean}&fresh=1`, { cache: "no-store" });
+        const params = new URLSearchParams({ ident: clean, fresh: "1" });
+        if (leg) params.set("leg", leg);
+        const response = await fetch(`/api/flight?${params}`, { cache: "no-store" });
         if (!response.ok) {
           throw new Error(await readError(response, "Couldn't look up that flight."));
         }
-        const body = (await response.json()) as { flight: FlightSnapshot };
+        const body = (await response.json()) as {
+          flight?: FlightSnapshot;
+          choices?: FlightChoice[];
+          ident?: string;
+        };
         if (lookupGen.current !== generation) return;
-        setFlight(body.flight);
+        const modeParam = purposeRef.current;
+        if (body.choices && body.choices.length > 1) {
+          if (quiet) {
+            setRefreshNote("Couldn't refresh this departure.");
+            return;
+          }
+          setFlight(null);
+          setChoices(body.choices);
+          setChoiceIdent(body.ident || clean);
+          setQuery(clean);
+          writeCookie(FLIGHT_COOKIE, clean);
+          writeCookie(MODE_COOKIE, modeParam);
+          router.replace(`/?flight=${clean}&mode=${modeParam}`, { scroll: false });
+          return;
+        }
+        const next = body.flight ?? null;
+        if (!next) throw new Error("Couldn't look up that flight.");
+        setChoices(null);
+        setFlight(next);
         if (!quiet) setDetailTab("flight");
         setQuery(clean);
         setUpdatedAt(Date.now());
         setRefreshNote(null);
         writeCookie(FLIGHT_COOKIE, clean);
-        writeCookie(MODE_COOKIE, purposeRef.current);
-        router.replace(`/?flight=${clean}&mode=${purposeRef.current}`, { scroll: false });
+        writeCookie(MODE_COOKIE, modeParam);
+        router.replace(`/?flight=${clean}&mode=${modeParam}&leg=${encodeURIComponent(next.legId)}`, { scroll: false });
       } catch (caught) {
         if (lookupGen.current !== generation) return;
         const message = caught instanceof Error ? caught.message : "Couldn't look up that flight.";
         if (quiet) setRefreshNote(message);
         else {
           setFlight(null);
+          setChoices(null);
           setError(message);
         }
       } finally {
@@ -197,8 +229,9 @@ export function Tracker({
   useEffect(() => {
     const ident = initialIdent.current;
     if (!ident) return;
+    const leg = initialLeg.current || null;
     const timer = window.setTimeout(() => {
-      void loadFlight(ident);
+      void loadFlight(ident, "search", leg);
     }, 0);
     return () => window.clearTimeout(timer);
   }, [loadFlight]);
@@ -207,7 +240,7 @@ export function Tracker({
     if (!flight) return;
     const id = window.setInterval(() => {
       setDriveNonce((value) => value + 1);
-      void loadFlight(flight.ident, "poll");
+      void loadFlight(searchedIdent.current || flight.ident, "poll", flight.legId);
     }, REFRESH_MS);
     return () => window.clearInterval(id);
   }, [flight, loadFlight]);
@@ -274,6 +307,7 @@ export function Tracker({
   function onClear() {
     lookupGen.current += 1;
     setFlight(null);
+    setChoices(null);
     setError(null);
     setRefreshNote(null);
     setUpdatedAt(null);
@@ -338,6 +372,14 @@ export function Tracker({
           </form>
         )}
         {loading && !flight ? <p className="px-1 text-sm text-muted">Looking up {cleanIdent(query)}…</p> : null}
+        {choices && !flight ? (
+          <ChoiceList
+            ident={choiceIdent || cleanIdent(query)}
+            choices={choices}
+            disabled={loading}
+            onPick={(leg) => void loadFlight(query, "search", leg)}
+          />
+        ) : null}
         {flight ? (
           <p className="px-1 text-sm text-muted">
             {purpose === "dropoff"
@@ -414,18 +456,64 @@ export function Tracker({
               rel="noreferrer"
               className="shrink-0 font-medium text-amber-2"
             >
-              FlightAware
+              {flight.source === "flightstats" ? "FlightStats" : "FlightAware"}
             </a>
           </div>
         </div>
       ) : (
-        !error && (
+        !error &&
+        !choices && (
           <p className="px-1 text-sm leading-6 text-muted">
             Type a flight number. Pickup times the drive to meet an arrival. Dropoff times the drive to catch a departure.
           </p>
         )
       )}
     </main>
+  );
+}
+
+function ChoiceList({
+  ident,
+  choices,
+  disabled,
+  onPick,
+}: {
+  ident: string;
+  choices: FlightChoice[];
+  disabled: boolean;
+  onPick: (legId: string) => void;
+}) {
+  return (
+    <section className="rounded-[1.75rem] border border-line bg-card px-3 py-3" aria-label="Choose a flight">
+      <h2 className="px-1 text-sm font-medium text-cream">Which flight?</h2>
+      <p className="px-1 text-sm text-muted">{ident} has more than one flight today.</p>
+      <ul className="mt-2 flex flex-col gap-2">
+        {choices.map((choice) => {
+          const when = choice.departure
+            ? `Departs ${formatClock(choice.departure, choice.departureZone)} ${timeZoneName(choice.departure, choice.departureZone)}`.trim()
+            : "Departure time isn't posted";
+          return (
+            <li key={choice.id}>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onPick(choice.id)}
+                className="w-full rounded-2xl border border-line bg-card-2 px-3 py-3 text-left disabled:opacity-60"
+              >
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="text-base font-semibold tracking-wide text-cream">{choice.ident}</span>
+                  <span className="text-xs font-medium text-amber-2">{choice.statusLabel}</span>
+                </span>
+                <span className="mt-1 block text-sm text-cream">
+                  {choice.originCode} {choice.originCity} → {choice.destinationCode} {choice.destinationCity}
+                </span>
+                <span className="mt-1 block text-sm text-muted">{when}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
