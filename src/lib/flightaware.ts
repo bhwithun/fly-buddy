@@ -33,6 +33,12 @@ export function flightAwareIsSkipped(skipUntil: number | null, now: number) {
   return skipUntil != null && now < skipUntil;
 }
 
+export function faLegSource(input: { skipped: boolean; error: "upstream" | "not-found" | "missing" | null }): "flightaware" | "flightstats" | "error" {
+  if (input.error === "not-found" || input.error === "missing") return "error";
+  if (input.skipped || input.error === "upstream") return "flightstats";
+  return "flightaware";
+}
+
 export const FLIGHT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
 
@@ -207,6 +213,13 @@ function dateFromUrl(url: URL) {
   return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 }
 
+function faLegFailure(error: unknown): "upstream" | "not-found" | "missing" | null {
+  if (error instanceof FlightUpstreamError) return "upstream";
+  if (error instanceof FlightNotFoundError) return "not-found";
+  if (error instanceof FlightLegMissingError) return "missing";
+  return null;
+}
+
 function finish(error: unknown, fallback: unknown): never {
   const faMissing = error instanceof FlightNotFoundError;
   const fsMissing = fallback instanceof FlightNotFoundError;
@@ -226,7 +239,16 @@ export async function lookupFlight(ident: string, fresh = false, leg: string | n
     return remember(key, flight);
   }
   if (legId?.startsWith("fa:")) {
-    const flight = await lookupFlightAware(ident, legId, now);
+    const skipped = flightAwareIsSkipped(flightAwareBlockedUntil, now.getTime());
+    if (!skipped) {
+      try {
+        const flight = await lookupFlightAware(ident, legId, now);
+        return remember(key, flight);
+      } catch (error) {
+        if (faLegSource({ skipped: false, error: faLegFailure(error) }) !== "flightstats") throw error;
+      }
+    }
+    const flight = await lookupFlightStats(ident, null, now);
     return remember(key, flight);
   }
   if (flightAwareIsSkipped(flightAwareBlockedUntil, now.getTime())) {
