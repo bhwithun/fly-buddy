@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/parse-flight.test.ts src/lib/flightstats.test.ts src/lib/leave.test.ts src/lib/prefs.test.ts src/lib/terminals.test.ts src/lib/watch.test.ts"
+    "test": "tsx --test src/lib/parse-flight.test.ts src/lib/flightstats.test.ts src/lib/flightaware.test.ts src/lib/leave.test.ts src/lib/prefs.test.ts src/lib/terminals.test.ts src/lib/watch.test.ts"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

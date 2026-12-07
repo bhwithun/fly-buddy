@@ -18,7 +18,20 @@ import {
 import type { FlightLookupResult, FlightSnapshot } from "./types";
 
 const CACHE_MS = 20_000;
+const FLIGHTAWARE_SKIP_MS = 10 * 60 * 1000;
+const FLIGHTSTATS_RETRY_MS = 400;
+const FLIGHTSTATS_RETRY = new Set([402, 403, 429, 503]);
 const cache = new Map<string, { at: number; value: FlightLookupResult }>();
+let flightAwareBlockedUntil: number | null = null;
+
+export function flightAwareSkipUntil(refusedAt: number, status: number) {
+  if (status !== 402 && status !== 403) return null;
+  return refusedAt + FLIGHTAWARE_SKIP_MS;
+}
+
+export function flightAwareIsSkipped(skipUntil: number | null, now: number) {
+  return skipUntil != null && now < skipUntil;
+}
 
 export const FLIGHT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
@@ -59,7 +72,14 @@ function remember(key: string, value: FlightLookupResult) {
   return value;
 }
 
-async function fetchText(url: string) {
+function noteFlightAwareRefusal(status: number, now: number) {
+  const until = flightAwareSkipUntil(now, status);
+  if (until == null) return;
+  flightAwareBlockedUntil = until;
+}
+
+async function fetchText(url: string, policy: { retryRefusal?: boolean; flightAware?: boolean } = {}, retried = false): Promise<string> {
+  const host = new URL(url).host;
   let response: Response;
   try {
     response = await fetch(url, {
@@ -76,18 +96,24 @@ async function fetchText(url: string) {
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown";
-    console.error("Flight lookup failed", reason);
+    console.error("Flight lookup failed", host, reason);
     throw new FlightUpstreamError();
   }
   if (!response.ok) {
     const snippet = (await response.text()).slice(0, 500).replace(/\s+/g, " ");
     console.error(
       "Flight lookup failed",
+      host,
       response.status,
       response.headers.get("cf-ray"),
       response.headers.get("content-type"),
       snippet,
     );
+    if (policy.flightAware) noteFlightAwareRefusal(response.status, Date.now());
+    if (policy.retryRefusal && !retried && FLIGHTSTATS_RETRY.has(response.status)) {
+      await new Promise((resolve) => setTimeout(resolve, FLIGHTSTATS_RETRY_MS));
+      return fetchText(url, policy, true);
+    }
     throw new FlightUpstreamError();
   }
   return response.text();
@@ -95,7 +121,7 @@ async function fetchText(url: string) {
 
 async function lookupFlightAware(ident: string, legId: string | null, now: Date): Promise<FlightLookupResult> {
   const url = `https://www.flightaware.com/ajax/ignoreall/omnisearch/disambiguation.rvt?searchterm=${encodeURIComponent(ident)}`;
-  const html = await fetchText(url);
+  const html = await fetchText(url, { flightAware: true });
   let data: unknown;
   try {
     data = readBootstrap(html);
@@ -117,7 +143,7 @@ async function readFlightStatsPage(
   now: Date,
 ): Promise<FlightStatsRead> {
   const pageUrl = flightStatsUrl(airline, number, date, flightId);
-  const html = await fetchText(pageUrl);
+  const html = await fetchText(pageUrl, { retryRefusal: true });
   const data = readNextData(html);
   if (!data) throw new FlightUpstreamError("FlightStats returned something I couldn't read.");
   return interpretFlightStats(data, {
@@ -201,6 +227,10 @@ export async function lookupFlight(ident: string, fresh = false, leg: string | n
   }
   if (legId?.startsWith("fa:")) {
     const flight = await lookupFlightAware(ident, legId, now);
+    return remember(key, flight);
+  }
+  if (flightAwareIsSkipped(flightAwareBlockedUntil, now.getTime())) {
+    const flight = await lookupFlightStats(ident, null, now);
     return remember(key, flight);
   }
 
