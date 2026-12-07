@@ -11,6 +11,7 @@ import { ADDRESS_COOKIE, BUFFER_COOKIE, EARLY_COOKIE, FLIGHT_COOKIE, MODE_COOKIE
 import type { DriveEstimate, FlightChoice, FlightSnapshot } from "@/lib/types";
 
 const REFRESH_MS = 5 * 60 * 1000;
+const WATCH_MS = 500;
 const LEGACY_ADDRESS_KEY = "fly-buddy.address";
 const LEGACY_BUFFER_KEY = "fly-buddy.buffer";
 
@@ -87,18 +88,26 @@ function tripMode(value: string | null | undefined): TripMode {
   return value === "dropoff" ? "dropoff" : "pickup";
 }
 
+function watchAddress(value: string) {
+  return value.trim().slice(0, 200);
+}
+
 export function Tracker({
   initialFlight,
   initialAddress,
   initialBuffer,
   initialEarly,
   initialMode,
+  phonePaired,
+  pairFailed,
 }: {
   initialFlight: string;
   initialAddress: string;
   initialBuffer: string;
   initialEarly: string;
   initialMode: TripMode;
+  phonePaired: boolean;
+  pairFailed: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -134,6 +143,9 @@ export function Tracker({
   const initialLeg = useRef(rememberedLeg);
   const searchedIdent = useRef(rememberedFlight);
   const lookupGen = useRef(0);
+  const seenResolved = useRef(false);
+  const lastPosted = useRef<string | null>(null);
+  const watchTimer = useRef<number | null>(null);
 
   const buffer = normalizeBuffer(Number(bufferValue));
   const early = normalizeEarly(Number(earlyValue));
@@ -299,6 +311,68 @@ export function Tracker({
     return () => controller.abort();
   }, [destLat, destLon, driveKey, savedAddress]);
 
+  const watchedIdent = flight ? cleanIdent(flight.ident) : "";
+  const watchedLeg = flight?.legId ?? "";
+  const hasFlight = flight != null;
+  const choosingLeg = choices != null && !hasFlight;
+  const resolvedFlight = hasFlight && watchedIdent.length >= 2;
+
+  useEffect(() => {
+    if (choosingLeg) return;
+    let body: {
+      ident: string;
+      legId: string;
+      mode: TripMode;
+      address: string;
+      bufferMinutes: number;
+      earlyMinutes: number;
+      cleared: boolean;
+    } | null = null;
+    if (resolvedFlight) {
+      seenResolved.current = true;
+      body = {
+        ident: watchedIdent,
+        legId: watchedLeg,
+        mode: purpose,
+        address: watchAddress(savedAddress),
+        bufferMinutes: buffer,
+        earlyMinutes: early,
+        cleared: false,
+      };
+    } else if (seenResolved.current && !hasFlight) {
+      body = {
+        ident: "",
+        legId: "",
+        mode: purpose,
+        address: watchAddress(savedAddress),
+        bufferMinutes: buffer,
+        earlyMinutes: early,
+        cleared: true,
+      };
+    }
+    if (!body) return;
+    const key = JSON.stringify(body);
+    if (lastPosted.current === key) return;
+    if (watchTimer.current != null) window.clearTimeout(watchTimer.current);
+    watchTimer.current = window.setTimeout(() => {
+      watchTimer.current = null;
+      lastPosted.current = key;
+      void fetch("/api/watch", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "content-type": "application/json" },
+        body: key,
+      }).catch(() => undefined);
+    }, WATCH_MS);
+  }, [buffer, choosingLeg, early, hasFlight, purpose, resolvedFlight, savedAddress, watchedIdent, watchedLeg]);
+
+  useEffect(() => {
+    return () => {
+      if (watchTimer.current != null) window.clearTimeout(watchTimer.current);
+    };
+  }, []);
+
   function onChoose(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (flight || loading) return;
@@ -352,6 +426,17 @@ export function Tracker({
           <p className="mt-1 text-sm text-muted">When to leave for the airport</p>
         </div>
       </header>
+
+      {phonePaired || pairFailed ? (
+        <div className="space-y-1">
+          {pairFailed ? (
+            <p role="status" className="px-1 text-sm text-muted">
+              That pairing link was not valid.
+            </p>
+          ) : null}
+          {phonePaired ? <p className="px-1 text-sm text-muted">Your phone is following this browser.</p> : null}
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         {flight || loading ? (

@@ -8,6 +8,8 @@ Arrival details come from the public FlightAware flight page. When FlightAware d
 
 The same flight number can operate more than once in a day, including opposite directions. fly-buddy asks which leg to track instead of guessing, and the page URL keeps that choice across a reload.
 
+The phone opens `https://fly.brianandkathi.com/pair?token=...` once in the browser the person uses, and that browser then publishes the watched flight.
+
 ## Develop
 
 ```bash
