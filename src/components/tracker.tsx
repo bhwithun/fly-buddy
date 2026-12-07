@@ -71,7 +71,7 @@ type TripMode = "pickup" | "dropoff";
 
 const PICKUP_TABS: { id: DetailTab; label: string }[] = [
   { id: "flight", label: "Flight" },
-  { id: "departure", label: "Flight departure" },
+  { id: "departure", label: "Departure" },
   { id: "arrival", label: "Arrival" },
   { id: "leave", label: "Leave by" },
   { id: "route", label: "Route" },
@@ -79,7 +79,7 @@ const PICKUP_TABS: { id: DetailTab; label: string }[] = [
 
 const DROPOFF_TABS: { id: DetailTab; label: string }[] = [
   { id: "flight", label: "Flight" },
-  { id: "departure", label: "Flight departure" },
+  { id: "departure", label: "Departure" },
   { id: "leave", label: "Leave by" },
 ];
 
@@ -695,8 +695,8 @@ function tabsFor(flight: FlightSnapshot, purpose: TripMode) {
 }
 
 function tabLabel(id: DetailTab, flight: FlightSnapshot) {
-  if (id === "departure") return hasDeparted(flight) ? "Departed" : "Flight departure";
-  if (id === "arrival") return hasArrived(flight) ? "Arrived" : "Flight arrival";
+  if (id === "departure") return hasDeparted(flight) ? "Departed" : "Departure";
+  if (id === "arrival") return hasArrived(flight) ? "Arrived" : "Arrival";
   if (id === "flight") return "Flight";
   if (id === "leave") return "Leave by";
   return "Route";
