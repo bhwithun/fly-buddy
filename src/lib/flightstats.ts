@@ -525,6 +525,18 @@ export function interpretFlightStats(
     return { type: "follow", url: today[0].url };
   }
 
+  const nearby = rows.filter((row) => Math.abs(dayDiff(row.date, options.requestedDate)) === 1);
+  if (nearby.length > 1) {
+    const choices = nearby
+      .map((row) => choiceFromRow(row, embedded, ident, options.airline, options.number))
+      .sort((a, b) => (a.departure ?? Number.MAX_SAFE_INTEGER) - (b.departure ?? Number.MAX_SAFE_INTEGER));
+    return { type: "choices", ident, choices };
+  }
+  if (nearby.length === 1) {
+    if (embedded && String(flight?.flightId ?? "") === nearby[0].flightId) return { type: "flight", flight: embedded };
+    return { type: "follow", url: nearby[0].url };
+  }
+
   const flightDate =
     localDate(record(flight?.schedule)?.scheduledDeparture) || localDate(record(flight?.departureAirport)?.date);
   const active = embedded != null && (embedded.status === "enroute" || embedded.status === "taxiing");

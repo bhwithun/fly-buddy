@@ -154,3 +154,36 @@ test("two FlightStats legs on the same day are choices", () => {
   assert.equal(result.choices[1]?.status, "scheduled");
   assert.equal(result.choices[1]?.id, "fs:1422722248:2026-12-01:DL:2852");
 });
+
+test("an empty requested day follows the flight on the previous date", () => {
+  const result = interpretFlightStats(
+    {
+      flight: {},
+      otherDays: [
+        {
+          flights: [
+            {
+              url: "/flight-tracker/WN/2932?year=2026&month=12&date=06&flightId=1423648518",
+              sortTime: "2026-12-06T18:00:00.000Z",
+              departureAirport: { city: "Chicago", state: "IL", iata: "MDW", fs: "MDW" },
+              arrivalAirport: { city: "Detroit", state: "MI", iata: "DTW", fs: "DTW" },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      airline: "WN",
+      number: "2932",
+      requestedDate: "2026-12-07",
+      pageUrl: "https://www.flightstats.com/v2/flight-tracker/WN/2932?year=2026&month=12&date=07",
+      fetchedAt: "2026-12-07T14:00:00.000Z",
+    },
+  );
+  assert.equal(result.type, "follow");
+  if (result.type !== "follow") return;
+  assert.equal(
+    result.url,
+    "https://www.flightstats.com/v2/flight-tracker/WN/2932?year=2026&month=12&date=06&flightId=1423648518",
+  );
+});
