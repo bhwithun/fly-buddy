@@ -4,7 +4,10 @@ import { createMemoryWatchStore } from "./watch-store";
 import {
   applyWatchGet,
   applyWatchPost,
+  clearedWatch,
+  clearedWatchIfMissing,
   isPhoneToken,
+  parseStoredWatch,
   parseWatchBody,
   type StoredWatch,
   type WatchStore,
@@ -250,6 +253,21 @@ test("a cross-origin post and an invalid body do not write", async () => {
   });
   assert.equal(invalid.status, 400);
   assert.equal(writes(), 0);
+});
+
+test("a cleared pairing watch parses and a second ensure does not overwrite", () => {
+  const updatedAt = "2026-12-06T15:00:00.000Z";
+  const document = clearedWatch(updatedAt);
+  assert.deepEqual(parseStoredWatch(document), document);
+  assert.deepEqual(clearedWatchIfMissing(null, updatedAt), document);
+  assert.equal(clearedWatchIfMissing(document, "2026-12-06T16:00:00.000Z"), null);
+  assert.equal(
+    clearedWatchIfMissing(
+      { ...document, ident: "WN4546", cleared: false, updatedAt: "2026-12-06T15:30:00.000Z" },
+      "2026-12-06T16:00:00.000Z",
+    ),
+    null,
+  );
 });
 
 test("watch reads use only a bearer token", async () => {

@@ -76,6 +76,37 @@ export function parseWatchBody(input: unknown): WatchBody | null {
   };
 }
 
+export function clearedWatch(updatedAt: string): StoredWatch {
+  return {
+    ident: "",
+    legId: "",
+    mode: "pickup",
+    address: "",
+    bufferMinutes: 20,
+    earlyMinutes: 120,
+    cleared: true,
+    updatedAt,
+  };
+}
+
+export function clearedWatchIfMissing(current: StoredWatch | null, updatedAt: string): StoredWatch | null {
+  if (current != null) return null;
+  return clearedWatch(updatedAt);
+}
+
+export async function ensureClearedWatch(input: {
+  token: string;
+  configured: boolean;
+  store: WatchStore;
+  now?: () => string;
+}): Promise<void> {
+  if (!input.configured || !isPhoneToken(input.token)) return;
+  const updatedAt = input.now ? input.now() : new Date().toISOString();
+  const next = clearedWatchIfMissing(await input.store.read(input.token), updatedAt);
+  if (!next) return;
+  await input.store.write(input.token, next);
+}
+
 export function parseStoredWatch(input: unknown): StoredWatch | null {
   const body = parseWatchBody(input);
   if (!body || !input || typeof input !== "object" || Array.isArray(input)) return null;
