@@ -1,7 +1,7 @@
 import coordinates from "./airport-coords.json";
 
 /** IATA to [lat, lon]. Repeated codes already prefer scheduled service, then large, medium, and small airports. */
-const byIata = coordinates as Record<string, readonly [number, number]>;
+const byIata = coordinates as unknown as Record<string, readonly [number, number]>;
 
 export function airportCoordinates(code: string): { lat: number; lon: number } | null {
   const key = code.trim().toUpperCase();
