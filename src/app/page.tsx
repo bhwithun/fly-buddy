@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { Tracker } from "@/components/tracker";
-import { ADDRESS_COOKIE, BUFFER_COOKIE, EARLY_COOKIE, FLIGHT_COOKIE, MODE_COOKIE } from "@/lib/prefs";
+import { ADDRESS_COOKIE, BUFFER_COOKIE, EARLY_COOKIE, FLIGHT_COOKIE, MODE_COOKIE, TAB_COOKIE, parseDetailTab } from "@/lib/prefs";
 import { ensureClearedWatch, isPhoneToken, PHONE_COOKIE } from "@/lib/watch";
 import { blobWatchStore, watchStorageConfigured } from "@/lib/watch-store";
 
@@ -34,6 +34,7 @@ export default async function Home({
         initialBuffer={jar.get(BUFFER_COOKIE)?.value ?? ""}
         initialEarly={jar.get(EARLY_COOKIE)?.value ?? ""}
         initialMode={initialMode}
+        initialTab={parseDetailTab(jar.get(TAB_COOKIE)?.value)}
         phonePaired={isPhoneToken(phone)}
         pairFailed={one(params.paired) === "0"}
       />

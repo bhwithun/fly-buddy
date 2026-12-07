@@ -7,7 +7,7 @@ import { cleanIdent } from "@/lib/flightaware";
 import { formatAgo, formatClock, formatDay, formatFeet, formatMiles, formatSpan, formatUntil, timeZoneName } from "@/lib/format";
 import { fraunces } from "@/lib/fonts";
 import { EARLY_BUFFERS, MEET_BUFFERS, arrivalInstant, formatLead, normalizeBuffer, normalizeEarly, planDropoff, planLeave, type EarlyBuffer, type MeetBuffer } from "@/lib/leave";
-import { ADDRESS_COOKIE, BUFFER_COOKIE, EARLY_COOKIE, FLIGHT_COOKIE, MODE_COOKIE, readCookie, writeCookie } from "@/lib/prefs";
+import { ADDRESS_COOKIE, BUFFER_COOKIE, EARLY_COOKIE, FLIGHT_COOKIE, MODE_COOKIE, TAB_COOKIE, parseDetailTab, readCookie, writeCookie, type DetailTab } from "@/lib/prefs";
 import type { DriveEstimate, FlightChoice, FlightSnapshot } from "@/lib/types";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -68,7 +68,6 @@ async function readError(response: Response, fallback: string) {
 }
 
 type TripMode = "pickup" | "dropoff";
-type DetailTab = "flight" | "departure" | "arrival" | "leave" | "route";
 
 const PICKUP_TABS: { id: DetailTab; label: string }[] = [
   { id: "flight", label: "Flight" },
@@ -98,6 +97,7 @@ export function Tracker({
   initialBuffer,
   initialEarly,
   initialMode,
+  initialTab,
   phonePaired,
   pairFailed,
 }: {
@@ -106,6 +106,7 @@ export function Tracker({
   initialBuffer: string;
   initialEarly: string;
   initialMode: TripMode;
+  initialTab: string;
   phonePaired: boolean;
   pairFailed: boolean;
 }) {
@@ -138,7 +139,7 @@ export function Tracker({
     error: string | null;
   } | null>(null);
   const [driveNonce, setDriveNonce] = useState(0);
-  const [detailTab, setDetailTab] = useState<DetailTab>("flight");
+  const [detailTab, setDetailTab] = useState<DetailTab>(() => parseDetailTab(initialTab));
   const initialIdent = useRef(rememberedFlight);
   const initialLeg = useRef(rememberedLeg);
   const searchedIdent = useRef(rememberedFlight);
@@ -200,7 +201,6 @@ export function Tracker({
         if (!next) throw new Error("Couldn't look up that flight.");
         setChoices(null);
         setFlight(next);
-        if (!quiet) setDetailTab("flight");
         setQuery(clean);
         setUpdatedAt(Date.now());
         setRefreshNote(null);
@@ -397,6 +397,11 @@ export function Tracker({
     router.replace("/", { scroll: false });
   }
 
+  function onDetailTab(tab: DetailTab) {
+    setDetailTab(tab);
+    writeCookie(TAB_COOKIE, tab);
+  }
+
   function onRefresh() {
     if (!flight || refreshing) return;
     setDriveNonce((value) => value + 1);
@@ -495,7 +500,7 @@ export function Tracker({
       {flight ? (
         <div className="flex flex-col gap-4" aria-live="polite">
           {purpose === "pickup" ? (
-            <DetailTabs label="Pickup" tabs={tabsFor(flight, "pickup")} tab={detailTab} onTab={setDetailTab}>
+            <DetailTabs label="Pickup" tabs={tabsFor(flight, "pickup")} tab={detailTab} onTab={onDetailTab}>
               {detailTab === "flight" ? <FlightInfo flight={flight} /> : null}
               {detailTab === "departure" ? <DepartureTime flight={flight} now={now} /> : null}
               {detailTab === "arrival" ? <ArrivalPanel flight={flight} now={now} /> : null}
@@ -520,7 +525,7 @@ export function Tracker({
               label="Dropoff"
               tabs={tabsFor(flight, "dropoff")}
               tab={detailTab === "arrival" || detailTab === "route" ? "flight" : detailTab}
-              onTab={setDetailTab}
+              onTab={onDetailTab}
             >
               {detailTab === "flight" || detailTab === "arrival" || detailTab === "route" ? (
                 <FlightInfo flight={flight} />

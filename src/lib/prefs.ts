@@ -3,6 +3,16 @@ export const ADDRESS_COOKIE = "fly-buddy-address";
 export const BUFFER_COOKIE = "fly-buddy-buffer";
 export const EARLY_COOKIE = "fly-buddy-early";
 export const MODE_COOKIE = "fly-buddy-mode";
+export const TAB_COOKIE = "fly-buddy-tab";
+
+export type DetailTab = "flight" | "departure" | "arrival" | "leave" | "route";
+
+export function parseDetailTab(value: string | null | undefined): DetailTab {
+  if (value === "flight" || value === "departure" || value === "arrival" || value === "leave" || value === "route") {
+    return value;
+  }
+  return "flight";
+}
 
 const YEAR_SECONDS = 60 * 60 * 24 * 365;
 
