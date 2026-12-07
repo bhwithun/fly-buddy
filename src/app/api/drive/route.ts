@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { airportCoordinates } from "@/lib/airport-coords";
 
 const USER_AGENT = "fly-buddy/1.0 (arrival pickup planner; contact: brian@brianandkathi.com)";
 
@@ -12,8 +13,15 @@ function numberInRange(value: string | null, min: number, max: number) {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const address = (searchParams.get("address") ?? "").trim();
-  const lat = numberInRange(searchParams.get("lat"), -90, 90);
-  const lon = numberInRange(searchParams.get("lon"), -180, 180);
+  let lat = numberInRange(searchParams.get("lat"), -90, 90);
+  let lon = numberInRange(searchParams.get("lon"), -180, 180);
+  if (lat == null || lon == null) {
+    const found = airportCoordinates(searchParams.get("airport") ?? "");
+    if (found) {
+      lat = found.lat;
+      lon = found.lon;
+    }
+  }
 
   if (address.length < 3 || address.length > 200) {
     return NextResponse.json(

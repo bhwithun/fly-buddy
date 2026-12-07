@@ -1,3 +1,4 @@
+import { airportCoordinates } from "./airport-coords";
 import { downsample } from "./geo";
 import { FlightLegMissingError, FlightNotFoundError } from "./parse-flight";
 import { resolveTerminalName } from "./terminals";
@@ -267,17 +268,33 @@ function fsStatus(flight: Raw): FlightStatus {
   return "unknown";
 }
 
+function axis(value: unknown, min: number, max: number) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  if (value < min || value > max) return null;
+  return value;
+}
+
+function payloadLatLon(raw: Raw | null) {
+  if (!raw) return null;
+  const lat = axis(raw.lat, -90, 90) ?? axis(raw.latitude, -90, 90);
+  const lon = axis(raw.lon, -180, 180) ?? axis(raw.longitude, -180, 180);
+  if (lat == null || lon == null) return null;
+  return { lat, lon };
+}
+
 function place(value: unknown): { stop: AirportStop; city: string } {
   const raw = record(value);
   const city = text(raw?.city) || "";
   const state = text(raw?.state);
   const location = [city, state].filter(Boolean).join(", ");
+  const iata = text(raw?.iata);
+  const point = payloadLatLon(raw) ?? airportCoordinates(iata ?? "");
   const stop: AirportStop = {
-    code: text(raw?.iata) || text(raw?.fs) || "—",
+    code: iata || text(raw?.fs) || "—",
     name: text(raw?.name) || "Unknown airport",
     location,
-    lat: null,
-    lon: null,
+    lat: point?.lat ?? null,
+    lon: point?.lon ?? null,
     terminal: text(raw?.terminal),
     terminalName: null,
     gate: text(raw?.gate),

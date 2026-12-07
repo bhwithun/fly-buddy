@@ -1,3 +1,4 @@
+import { airportCoordinates } from "./airport-coords";
 import { downsample, greatCircle } from "./geo";
 import type {
   AirportStop,
@@ -77,12 +78,13 @@ function airport(value: unknown): AirportStop {
   const point = latLonPair(raw?.coord);
   const iata = text(raw?.iata);
   const icao = text(raw?.icao);
+  const filled = point ?? airportCoordinates(iata ?? "");
   return {
     code: iata || icao || "—",
     name: text(raw?.friendlyName) || "Unknown airport",
     location: text(raw?.friendlyLocation) || "",
-    lat: point?.lat ?? null,
-    lon: point?.lon ?? null,
+    lat: filled?.lat ?? null,
+    lon: filled?.lon ?? null,
     terminal: text(raw?.terminal),
     terminalName: null,
     gate: text(raw?.gate),

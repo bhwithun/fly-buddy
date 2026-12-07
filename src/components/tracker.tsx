@@ -271,25 +271,36 @@ export function Tracker({
   const driveAirport = purpose === "dropoff" ? flight?.origin : flight?.destination;
   const destLat = driveAirport?.lat ?? null;
   const destLon = driveAirport?.lon ?? null;
+  const destCode = iataCode(driveAirport?.code);
+  const driveAddress = savedAddress.trim();
   const driveKey =
-    savedAddress.trim() && destLat != null && destLon != null
-      ? `${purpose}|${savedAddress.trim()}|${destLat}|${destLon}|${driveNonce}`
-      : null;
+    driveAddress && destLat != null && destLon != null
+      ? `${purpose}|${driveAddress}|${destLat}|${destLon}|${driveNonce}`
+      : driveAddress && destCode
+        ? `${purpose}|${driveAddress}|${destCode}|${driveNonce}`
+        : null;
   const driveCurrent = driveResult != null && driveResult.key === driveKey;
   const driveSameTrip =
     driveResult != null && driveKey != null && tripOf(driveResult.key) === tripOf(driveKey);
   const drive = driveCurrent ? driveResult.drive : driveSameTrip ? driveResult.drive : null;
   const driveError = driveCurrent ? driveResult.error : null;
+  const formError =
+    addressError && !(driveKey && addressError === UNMAPPED_AIRPORT) ? addressError : driveError;
   const driveLoading = driveKey != null && !driveCurrent;
 
   useEffect(() => {
-    if (!driveKey || destLat == null || destLon == null) return;
+    const hasPair = destLat != null && destLon != null;
+    if (!driveKey || (!hasPair && !destCode)) return;
     const controller = new AbortController();
     const params = new URLSearchParams({
       address: savedAddress.trim(),
-      lat: String(destLat),
-      lon: String(destLon),
     });
+    if (hasPair) {
+      params.set("lat", String(destLat));
+      params.set("lon", String(destLon));
+    } else if (destCode) {
+      params.set("airport", destCode);
+    }
     void fetch(`/api/drive?${params}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(await readError(response, "Couldn't estimate the drive."));
@@ -309,7 +320,7 @@ export function Tracker({
         });
       });
     return () => controller.abort();
-  }, [destLat, destLon, driveKey, savedAddress]);
+  }, [destCode, destLat, destLon, driveKey, savedAddress]);
 
   const watchedIdent = flight ? cleanIdent(flight.ident) : "";
   const watchedLeg = flight?.legId ?? "";
@@ -415,6 +426,13 @@ export function Tracker({
       setAddressError("Enter a starting address.");
       return;
     }
+    const airport = purpose === "dropoff" ? flight?.origin : flight?.destination;
+    const hasPair = airport?.lat != null && airport.lon != null;
+    if (!hasPair && !iataCode(airport?.code)) {
+      setSavedAddress(next);
+      setAddressError(UNMAPPED_AIRPORT);
+      return;
+    }
     setAddressError(null);
     setSavedAddress(next);
     setDriveNonce((value) => value + 1);
@@ -514,7 +532,7 @@ export function Tracker({
                   onDraft={setDraft}
                   onAddress={onAddress}
                   drive={drive}
-                  driveError={addressError ?? driveError}
+                  driveError={formError}
                   driveLoading={driveLoading}
                 />
               ) : null}
@@ -541,7 +559,7 @@ export function Tracker({
                   onDraft={setDraft}
                   onAddress={onAddress}
                   drive={drive}
-                  driveError={addressError ?? driveError}
+                  driveError={formError}
                   driveLoading={driveLoading}
                 />
               ) : null}
@@ -1093,6 +1111,14 @@ function Info({ label, value, detail }: { label: string; value: string | null; d
       {detail ? <p className="mt-1 text-sm leading-5 text-cream/80">{detail}</p> : null}
     </div>
   );
+}
+
+const UNMAPPED_AIRPORT =
+  "This airport doesn't have a map location yet, so I can't estimate the drive.";
+
+function iataCode(code: string | null | undefined) {
+  const value = (code ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(value) ? value : null;
 }
 
 function tripOf(key: string) {
